@@ -6,6 +6,7 @@ import 'providers/chat_provider.dart';
 import 'providers/analytics_provider.dart';
 import 'screens/auth/login_screen.dart';
 import 'screens/home/home_shell.dart';
+import 'screens/splash_screen.dart';
 
 void main() {
   runApp(const AppRoot());
@@ -26,19 +27,15 @@ class AppRoot extends StatelessWidget {
       child: MaterialApp(
         title: 'مساعد يومي ذكي',
         debugShowCheckedModeBanner: false,
-        // دعم الاتجاه من اليمين لليسار للواجهة كلها
         locale: const Locale('ar'),
-        localizationsDelegates: const [
-          // ملاحظة: لو بدك ترجمة كاملة لعناصر Material (زي زر "إلغاء" بالـ DatePicker)
-          // ضيف حزمة flutter_localizations بالـ pubspec وفعّل GlobalMaterialLocalizations.delegate
-        ],
+        localizationsDelegates: const [],
         theme: ThemeData(
           colorSchemeSeed: Colors.indigo,
           useMaterial3: true,
-          fontFamily: 'Cairo', // اختياري: ضيف خط عربي بالـ pubspec لو بدك، وإلا رح يستخدم الخط الافتراضي
+          fontFamily:
+              'Cairo', // اختياري: ضيف خط عربي بالـ pubspec لو بدك، وإلا رح يستخدم الخط الافتراضي
         ),
         builder: (context, child) {
-          // يفرض RTL على كل التطبيق بغض النظر عن لغة النظام
           return Directionality(
             textDirection: TextDirection.rtl,
             child: child!,
@@ -50,8 +47,6 @@ class AppRoot extends StatelessWidget {
   }
 }
 
-/// يقرر أي شاشة يفتح أول ما التطبيق يشتغل: تسجيل دخول ولا الصفحة الرئيسية
-/// بناءً على وجود توكن صالح (يتفحص عبر AuthProvider.tryAutoLogin بالـ main)
 class _StartupGate extends StatelessWidget {
   const _StartupGate();
 
@@ -61,7 +56,7 @@ class _StartupGate extends StatelessWidget {
 
     switch (auth.status) {
       case AuthStatus.unknown:
-        return const Scaffold(body: Center(child: CircularProgressIndicator()));
+        return const SplashScreen();
       case AuthStatus.authenticated:
         return const HomeShell();
       case AuthStatus.unauthenticated:

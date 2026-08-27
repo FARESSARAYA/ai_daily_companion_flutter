@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../models/task.dart';
 import '../../providers/task_provider.dart';
+import '../../widgets/app_feedback.dart';
 
 class AddTaskSheet extends StatefulWidget {
   const AddTaskSheet({super.key});
@@ -10,7 +11,8 @@ class AddTaskSheet extends StatefulWidget {
   State<AddTaskSheet> createState() => _AddTaskSheetState();
 }
 
-class _AddTaskSheetState extends State<AddTaskSheet> with SingleTickerProviderStateMixin {
+class _AddTaskSheetState extends State<AddTaskSheet>
+    with SingleTickerProviderStateMixin {
   late final TabController _tabController;
 
   // تبويب الإضافة اليدوية
@@ -18,6 +20,7 @@ class _AddTaskSheetState extends State<AddTaskSheet> with SingleTickerProviderSt
   DateTime? _pickedDate;
   TimeOfDay? _pickedTime;
   TaskCategory _category = TaskCategory.other;
+  String? _titleValidationError;
 
   // تبويب الاستخراج عبر AI
   final _freeTextCtrl = TextEditingController();
@@ -50,20 +53,33 @@ class _AddTaskSheetState extends State<AddTaskSheet> with SingleTickerProviderSt
           '${_pickedTime!.minute.toString().padLeft(2, '0')}';
 
   Future<void> _saveManual() async {
-    if (_titleCtrl.text.trim().isEmpty) return;
-    final ok = await context.read<TaskProvider>().addTask(
-          title: _titleCtrl.text.trim(),
-          date: _dateStr,
-          time: _timeStr,
-          category: _category,
-        );
-    if (ok && mounted) Navigator.of(context).pop();
+    if (_titleCtrl.text.trim().isEmpty) {
+      setState(() => _titleValidationError = 'لازم تكتب عنوان للمهمة أولاً');
+      return;
+    }
+    setState(() => _titleValidationError = null);
+
+    final provider = context.read<TaskProvider>();
+    final ok = await provider.addTask(
+      title: _titleCtrl.text.trim(),
+      date: _dateStr,
+      time: _timeStr,
+      category: _category,
+    );
+    if (!mounted) return;
+    if (ok) {
+      Navigator.of(context).pop();
+      AppFeedback.showSuccess(context, 'تمت إضافة المهمة');
+    }
+    // لو فشل، السبب رح يبين تلقائيًا كـ InlineErrorBanner جوا نفس التبويب (build يعيد قراءة errorMessage)
   }
 
   Future<void> _extract() async {
     if (_freeTextCtrl.text.trim().isEmpty) return;
     setState(() => _isExtracting = true);
-    final result = await context.read<TaskProvider>().extractFromText(_freeTextCtrl.text.trim());
+    final result = await context
+        .read<TaskProvider>()
+        .extractFromText(_freeTextCtrl.text.trim());
     setState(() {
       _extracted = result;
       _isExtracting = false;
@@ -72,13 +88,18 @@ class _AddTaskSheetState extends State<AddTaskSheet> with SingleTickerProviderSt
 
   Future<void> _saveExtracted() async {
     if (_extracted == null) return;
-    final ok = await context.read<TaskProvider>().addTask(
-          title: _extracted!.title,
-          date: _extracted!.date,
-          time: _extracted!.time,
-          category: _extracted!.category,
-        );
-    if (ok && mounted) Navigator.of(context).pop();
+    final provider = context.read<TaskProvider>();
+    final ok = await provider.addTask(
+      title: _extracted!.title,
+      date: _extracted!.date,
+      time: _extracted!.time,
+      category: _extracted!.category,
+    );
+    if (!mounted) return;
+    if (ok) {
+      Navigator.of(context).pop();
+      AppFeedback.showSuccess(context, 'تمت إضافة المهمة');
+    }
   }
 
   @override
@@ -113,7 +134,7 @@ class _AddTaskSheetState extends State<AddTaskSheet> with SingleTickerProviderSt
               child: TabBarView(
                 controller: _tabController,
                 children: [
-                  _buildManualTab(scrollController),
+                  _buildManualTab(scrollController, taskProvider),
                   _buildAiTab(scrollController, taskProvider),
                 ],
               ),
@@ -124,7 +145,8 @@ class _AddTaskSheetState extends State<AddTaskSheet> with SingleTickerProviderSt
     );
   }
 
-  Widget _buildManualTab(ScrollController scrollController) {
+  Widget _buildManualTab(
+      ScrollController scrollController, TaskProvider taskProvider) {
     return ListView(
       controller: scrollController,
       padding: const EdgeInsets.all(16),
@@ -132,7 +154,15 @@ class _AddTaskSheetState extends State<AddTaskSheet> with SingleTickerProviderSt
         TextField(
           controller: _titleCtrl,
           textDirection: TextDirection.rtl,
-          decoration: const InputDecoration(labelText: 'عنوان المهمة', border: OutlineInputBorder()),
+          decoration: InputDecoration(
+            labelText: 'عنوان المهمة',
+            border: const OutlineInputBorder(),
+            errorText: _titleValidationError,
+          ),
+          onChanged: (_) {
+            if (_titleValidationError != null)
+              setState(() => _titleValidationError = null);
+          },
         ),
         const SizedBox(height: 16),
         Row(
@@ -172,19 +202,26 @@ class _AddTaskSheetState extends State<AddTaskSheet> with SingleTickerProviderSt
         const SizedBox(height: 16),
         DropdownButtonFormField<TaskCategory>(
           initialValue: _category,
-          decoration: const InputDecoration(labelText: 'الفئة', border: OutlineInputBorder()),
+          decoration: const InputDecoration(
+              labelText: 'الفئة', border: OutlineInputBorder()),
           items: TaskCategory.values
-              .map((c) => DropdownMenuItem(value: c, child: Text(_categoryLabel(c))))
+              .map((c) =>
+                  DropdownMenuItem(value: c, child: Text(_categoryLabel(c))))
               .toList(),
           onChanged: (v) => setState(() => _category = v ?? TaskCategory.other),
         ),
+        if (taskProvider.errorMessage != null) ...[
+          const SizedBox(height: 16),
+          InlineErrorBanner(message: taskProvider.errorMessage!),
+        ],
         const SizedBox(height: 24),
         FilledButton(onPressed: _saveManual, child: const Text('حفظ المهمة')),
       ],
     );
   }
 
-  Widget _buildAiTab(ScrollController scrollController, TaskProvider taskProvider) {
+  Widget _buildAiTab(
+      ScrollController scrollController, TaskProvider taskProvider) {
     return ListView(
       controller: scrollController,
       padding: const EdgeInsets.all(16),
@@ -199,23 +236,27 @@ class _AddTaskSheetState extends State<AddTaskSheet> with SingleTickerProviderSt
           controller: _freeTextCtrl,
           textDirection: TextDirection.rtl,
           maxLines: 2,
-          decoration: const InputDecoration(hintText: 'اكتب هون...', border: OutlineInputBorder()),
+          decoration: const InputDecoration(
+              hintText: 'اكتب هون...', border: OutlineInputBorder()),
         ),
         const SizedBox(height: 12),
         FilledButton.tonal(
           onPressed: _isExtracting ? null : _extract,
           child: _isExtracting
               ? const SizedBox(
-                  height: 18, width: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                  height: 18,
+                  width: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2))
               : const Text('استخرج المهمة'),
         ),
         if (taskProvider.errorMessage != null) ...[
-          const SizedBox(height: 8),
-          Text(taskProvider.errorMessage!, style: const TextStyle(color: Colors.red)),
+          const SizedBox(height: 12),
+          InlineErrorBanner(message: taskProvider.errorMessage!),
         ],
         if (_extracted != null) ...[
           const Divider(height: 32),
-          Text('راجع المهمة قبل الحفظ:', style: Theme.of(context).textTheme.titleSmall),
+          Text('راجع المهمة قبل الحفظ:',
+              style: Theme.of(context).textTheme.titleSmall),
           const SizedBox(height: 8),
           Card(
             child: Padding(
@@ -224,15 +265,18 @@ class _AddTaskSheetState extends State<AddTaskSheet> with SingleTickerProviderSt
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(_extracted!.title, textDirection: TextDirection.rtl),
-                  if (_extracted!.date != null) Text('التاريخ: ${_extracted!.date}'),
-                  if (_extracted!.time != null) Text('الوقت: ${_extracted!.time}'),
+                  if (_extracted!.date != null)
+                    Text('التاريخ: ${_extracted!.date}'),
+                  if (_extracted!.time != null)
+                    Text('الوقت: ${_extracted!.time}'),
                   Text('الفئة: ${_categoryLabel(_extracted!.category)}'),
                 ],
               ),
             ),
           ),
           const SizedBox(height: 16),
-          FilledButton(onPressed: _saveExtracted, child: const Text('حفظ المهمة')),
+          FilledButton(
+              onPressed: _saveExtracted, child: const Text('حفظ المهمة')),
         ],
       ],
     );

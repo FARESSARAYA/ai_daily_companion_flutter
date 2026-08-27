@@ -24,7 +24,6 @@ class TaskProvider extends ChangeNotifier {
     }
   }
 
-  /// يستخرج مهمة من نص حر عبر الـ AI بدون حفظها (للمراجعة قبل الحفظ)
   Future<ExtractedTask?> extractFromText(String text) async {
     try {
       return await _taskService.extractFromText(text);
@@ -58,31 +57,33 @@ class TaskProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> toggleDone(AppTask task) async {
-    // تحديث متفائل (optimistic update) عشان الواجهة تحس أسرع
+  Future<bool> toggleDone(AppTask task) async {
     final updated = task.copyWith(isDone: !task.isDone);
     tasks = tasks.map((t) => t.id == task.id ? updated : t).toList();
     notifyListeners();
     try {
       await _taskService.updateTask(task.id, isDone: updated.isDone);
+      return true;
     } on ApiException catch (e) {
-      // تراجع لو فشل الطلب
       tasks = tasks.map((t) => t.id == task.id ? task : t).toList();
       errorMessage = e.message;
       notifyListeners();
+      return false;
     }
   }
 
-  Future<void> deleteTask(String id) async {
+  Future<bool> deleteTask(String id) async {
     final backup = tasks;
     tasks = tasks.where((t) => t.id != id).toList();
     notifyListeners();
     try {
       await _taskService.deleteTask(id);
+      return true;
     } on ApiException catch (e) {
       tasks = backup;
       errorMessage = e.message;
       notifyListeners();
+      return false;
     }
   }
 }

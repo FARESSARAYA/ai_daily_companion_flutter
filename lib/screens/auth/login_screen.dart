@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../providers/auth_provider.dart';
+import '../../widgets/app_feedback.dart';
 import '../home/home_shell.dart';
 import 'register_screen.dart';
 
@@ -49,7 +50,8 @@ class _LoginScreenState extends State<LoginScreen> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Icon(Icons.auto_awesome, size: 56, color: Colors.indigo),
+                  const Icon(Icons.auto_awesome,
+                      size: 56, color: Colors.indigo),
                   const SizedBox(height: 12),
                   const Text(
                     'مساعد يومي ذكي',
@@ -65,8 +67,9 @@ class _LoginScreenState extends State<LoginScreen> {
                       prefixIcon: Icon(Icons.email_outlined),
                       border: OutlineInputBorder(),
                     ),
-                    validator: (v) =>
-                        (v == null || !v.contains('@')) ? 'أدخل بريد إلكتروني صحيح' : null,
+                    validator: (v) => (v == null || !v.contains('@'))
+                        ? 'أدخل بريد إلكتروني صحيح'
+                        : null,
                   ),
                   const SizedBox(height: 16),
                   TextFormField(
@@ -77,13 +80,13 @@ class _LoginScreenState extends State<LoginScreen> {
                       prefixIcon: Icon(Icons.lock_outline),
                       border: OutlineInputBorder(),
                     ),
-                    validator: (v) =>
-                        (v == null || v.length < 6) ? 'كلمة المرور 6 محارف على الأقل' : null,
+                    validator: (v) => (v == null || v.length < 6)
+                        ? 'كلمة المرور 6 محارف على الأقل'
+                        : null,
                   ),
                   if (auth.errorMessage != null) ...[
-                    const SizedBox(height: 12),
-                    Text(auth.errorMessage!,
-                        style: const TextStyle(color: Colors.red), textAlign: TextAlign.center),
+                    const SizedBox(height: 16),
+                    InlineErrorBanner(message: auth.errorMessage!),
                   ],
                   const SizedBox(height: 24),
                   FilledButton(

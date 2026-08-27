@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../models/task.dart';
 import '../../providers/task_provider.dart';
+import '../../widgets/app_feedback.dart';
 import 'add_task_sheet.dart';
 
 class TasksScreen extends StatefulWidget {
@@ -20,31 +21,73 @@ class _TasksScreenState extends State<TasksScreen> {
     });
   }
 
+  Future<void> _toggleDone(AppTask task) async {
+    final ok = await context.read<TaskProvider>().toggleDone(task);
+    if (!ok && mounted) {
+      final msg = context.read<TaskProvider>().errorMessage;
+      AppFeedback.showError(context, msg ?? 'تعذّر تحديث المهمة');
+    }
+  }
+
+  Future<void> _deleteTask(String id) async {
+    final ok = await context.read<TaskProvider>().deleteTask(id);
+    if (mounted) {
+      if (ok) {
+        AppFeedback.showSuccess(context, 'تم حذف المهمة');
+      } else {
+        final msg = context.read<TaskProvider>().errorMessage;
+        AppFeedback.showError(context, msg ?? 'تعذّر حذف المهمة');
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final taskProvider = context.watch<TaskProvider>();
+
+    // حالة فشل تحميل القائمة بالكامل (أول تحميل، ولا يوجد أي مهام معروضة أصلاً)
+    // نعرض شاشة خطأ كاملة بدل قائمة فاضية بدون تفسير
+    final showFullScreenError = taskProvider.errorMessage != null &&
+        taskProvider.tasks.isEmpty &&
+        !taskProvider.isLoading;
 
     return Scaffold(
       body: RefreshIndicator(
         onRefresh: () => context.read<TaskProvider>().loadTasks(),
         child: taskProvider.isLoading
             ? const Center(child: CircularProgressIndicator())
-            : taskProvider.tasks.isEmpty
+            : showFullScreenError
                 ? ListView(
-                    // ListView عشان الـ RefreshIndicator يشتغل حتى لو القائمة فاضية
-                    children: const [
-                      SizedBox(height: 120),
-                      Center(child: Text('ما في مهام بعد، ضيف أول مهمة إلك 👇')),
+                    // ListView عشان الـ RefreshIndicator (سحب للتحديث) يشتغل حتى بحالة الخطأ
+                    children: [
+                      const SizedBox(height: 60),
+                      FullScreenError(
+                        message: taskProvider.errorMessage!,
+                        onRetry: () => context.read<TaskProvider>().loadTasks(),
+                      ),
                     ],
                   )
-                : ListView.builder(
-                    padding: const EdgeInsets.all(12),
-                    itemCount: taskProvider.tasks.length,
-                    itemBuilder: (context, i) {
-                      final task = taskProvider.tasks[i];
-                      return _TaskTile(task: task);
-                    },
-                  ),
+                : taskProvider.tasks.isEmpty
+                    ? ListView(
+                        children: const [
+                          SizedBox(height: 120),
+                          Center(
+                              child:
+                                  Text('ما في مهام بعد، ضيف أول مهمة إلك 👇')),
+                        ],
+                      )
+                    : ListView.builder(
+                        padding: const EdgeInsets.all(12),
+                        itemCount: taskProvider.tasks.length,
+                        itemBuilder: (context, i) {
+                          final task = taskProvider.tasks[i];
+                          return _TaskTile(
+                            task: task,
+                            onToggle: () => _toggleDone(task),
+                            onDelete: () => _deleteTask(task.id),
+                          );
+                        },
+                      ),
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => showModalBottomSheet(
@@ -61,7 +104,11 @@ class _TasksScreenState extends State<TasksScreen> {
 
 class _TaskTile extends StatelessWidget {
   final AppTask task;
-  const _TaskTile({required this.task});
+  final VoidCallback onToggle;
+  final VoidCallback onDelete;
+
+  const _TaskTile(
+      {required this.task, required this.onToggle, required this.onDelete});
 
   IconData _categoryIcon(TaskCategory c) {
     switch (c) {
@@ -88,7 +135,7 @@ class _TaskTile extends StatelessWidget {
       child: ListTile(
         leading: Checkbox(
           value: task.isDone,
-          onChanged: (_) => context.read<TaskProvider>().toggleDone(task),
+          onChanged: (_) => onToggle(),
         ),
         title: Text(
           task.title,
@@ -107,7 +154,7 @@ class _TaskTile extends StatelessWidget {
             Icon(_categoryIcon(task.category), size: 18, color: Colors.grey),
             IconButton(
               icon: const Icon(Icons.delete_outline, size: 20),
-              onPressed: () => context.read<TaskProvider>().deleteTask(task.id),
+              onPressed: onDelete,
             ),
           ],
         ),

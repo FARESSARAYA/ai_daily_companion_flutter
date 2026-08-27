@@ -16,6 +16,7 @@ class AuthProvider extends ChangeNotifier {
 
   /// يتنفّذ عند فتح التطبيق: يتحقق إذا في توكن مخزّن ومازال صالح
   Future<void> tryAutoLogin() async {
+    await Future.delayed(const Duration(seconds: 5));
     final token = await StorageService.getToken();
     if (token == null) {
       status = AuthStatus.unauthenticated;
@@ -38,7 +39,8 @@ class AuthProvider extends ChangeNotifier {
 
   Future<bool> register(String email, String password, String? name) =>
       _runAuthAction(
-        () => _authService.register(email: email, password: password, name: name),
+        () =>
+            _authService.register(email: email, password: password, name: name),
       );
 
   Future<bool> _runAuthAction(Future<AppUser> Function() action) async {
